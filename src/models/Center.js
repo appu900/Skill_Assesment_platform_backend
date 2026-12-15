@@ -43,9 +43,9 @@ const centerSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  // ** not asked for any more (client, 2026-12-11); kept for older centres
   projectId: {
     type: String,
-    required: true,
   },
 
   sectors: [

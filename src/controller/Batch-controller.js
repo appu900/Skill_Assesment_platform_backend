@@ -6,6 +6,14 @@ import asyncHandler from "../utils/asyncHandler.js";
 import runUpload from "../utils/runUpload.js";
 import AppError from "../utils/AppError.js";
 import { getPagination } from "../utils/pagination.js";
+import multer from "multer";
+
+// ** the client's candidate sheet, kept in memory (never stored)
+const candidateSheetUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => (/\.(csv|xlsx)$/i.test(file.originalname) ? cb(null, true) : cb(new Error("upload the candidate sheet as .csv or .xlsx"), false)),
+}).single("file");
 
 const batchService = new BatchService();
 const certificateService = new CertificateService();
@@ -31,6 +39,12 @@ const addStudentToBatch = asyncHandler(async (req, res) => {
     data: student,
     message: "added new student to batch",
   });
+});
+
+const importStudentsToBatch = asyncHandler(async (req, res) => {
+  await runUpload(candidateSheetUpload, req, res);
+  const result = await batchService.importStudents(req.params.id, req.file, req.user);
+  return res.status(StatusCodes.CREATED).json({ success: true, data: result, message: `${result.imported} candidate(s) imported` });
 });
 
 const addToTrainerToBatch = asyncHandler(async (req, res) => {
@@ -215,6 +229,7 @@ const getAllBatchesBySchemeName = asyncHandler(async (req, res) => {
 export {
   createBatch,
   addStudentToBatch,
+  importStudentsToBatch,
   addToTrainerToBatch,
   getBatchDetails,
   getIndividualTrainingPartnerBatchDetails,
