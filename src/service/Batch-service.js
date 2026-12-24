@@ -12,6 +12,8 @@ import ROLES from "../utils/roles.js";
 import { omit } from "../utils/fieldFilter.js";
 import { assertOwnerOrAdmin, isSameId } from "../utils/ownership.js";
 import Student from "../models/Student.model.js";
+import Sequence from "../models/sequence.model.js";
+import getStateCode from "../utils/stateCodes.js";
 import { CANDIDATE_COLUMNS, parseSheetDate, readCandidateSheet } from "../utils/candidateSheet.js";
 
 const MAX_IMPORT_ROWS = 500;
@@ -104,6 +106,18 @@ class BatchService {
 
   async schemeTypeOf(schemeName) {
     return (await this.schemeRepository.findBySchemeName(schemeName))?.schemeType;
+  }
+
+  // ** what the ABN of a new batch will look like: state code + TP code + course code + running number.
+  // ** the number is only a preview; it is fixed when the batch is created
+  async previewAbn(trainingPartnerId, { centerId, courseCode } = {}) {
+    const tp = await this.trainingPartnerRepository.get(trainingPartnerId);
+    if (!tp) throw AppError.notFound("training partner not found");
+    const center = centerId ? await this.centerRepository.get(centerId) : null;
+    if (centerId && (!center || !isSameId(center.trainingOrganizationId, tp._id))) throw new AppError("center does not belong to this training partner");
+    const sequence = await Sequence.findById("s1").lean();
+    const prefix = `${center ? getStateCode(center.state) ?? "" : ""}${tp.tpCode ?? ""}${courseCode ?? ""}`;
+    return { prefix, nextNumber: (sequence?.seq ?? 0) + 1, example: `${prefix}${(sequence?.seq ?? 0) + 1}` };
   }
 
   async createBatch(data, trainingPartnerId) {

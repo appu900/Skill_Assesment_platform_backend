@@ -41,6 +41,12 @@ const addStudentToBatch = asyncHandler(async (req, res) => {
   });
 });
 
+// ** GET /batch/abn-preview?centerId=&courseCode=: the ABN a new batch of this centre and course will get
+const previewAbn = asyncHandler(async (req, res) => {
+  const data = await batchService.previewAbn(req.user.id, { centerId: req.query.centerId, courseCode: req.query.courseCode ? String(req.query.courseCode) : undefined });
+  return res.status(StatusCodes.OK).json({ success: true, data, message: "ABN preview" });
+});
+
 const importStudentsToBatch = asyncHandler(async (req, res) => {
   await runUpload(candidateSheetUpload, req, res);
   const result = await batchService.importStudents(req.params.id, req.file, req.user);
@@ -230,6 +236,7 @@ export {
   createBatch,
   addStudentToBatch,
   importStudentsToBatch,
+  previewAbn,
   addToTrainerToBatch,
   getBatchDetails,
   getIndividualTrainingPartnerBatchDetails,
