@@ -14,6 +14,7 @@ router.post("/login", loginLimiter, TrainingPartnerController.login);
 router.put("/info/email/:id", allow(ADMIN, TRAINING_PARTNER), TrainingPartnerController.updateEmail);
 router.put("/sectors/:id", allow(ADMIN, TRAINING_PARTNER), TrainingPartnerController.updateSector);
 router.put("/courses/:id", allow(ADMIN, TRAINING_PARTNER), TrainingPartnerController.updateCourses);
+router.put("/:id/course-selection", allow(ADMIN, TRAINING_PARTNER), TrainingPartnerController.setCourses);
 
 // ** any logged in user
 router.get("/all/query", allow(), TrainingPartnerController.filterTrainingPartnerData);

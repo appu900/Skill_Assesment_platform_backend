@@ -88,9 +88,23 @@ const StudentSchema = new mongoose.Schema(
       type: String,
       required: [true, "Course is required"],
     },
+    // ** not in the client's candidate sheet; kept for older candidates
     module: {
       type: String,
-      required: [true, "Module is required"],
+    },
+    // ** client candidate sheet (2026-12-12): Sector Code, Course Code, No of OJT Hours
+    sectorCode: {
+      type: String,
+      trim: true,
+    },
+    courseCode: {
+      type: String,
+      trim: true,
+    },
+    ojtHours: {
+      type: Number,
+      min: 0,
+      default: 0,
     },
     uid: {
       type: String,

@@ -11,6 +11,14 @@ import AppError from "../utils/AppError.js";
 import ROLES from "../utils/roles.js";
 import { omit } from "../utils/fieldFilter.js";
 import { assertOwnerOrAdmin, isSameId } from "../utils/ownership.js";
+import Student from "../models/Student.model.js";
+import Sequence from "../models/sequence.model.js";
+import getStateCode from "../utils/stateCodes.js";
+import { CANDIDATE_COLUMNS, parseSheetDate, readCandidateSheet } from "../utils/candidateSheet.js";
+
+const MAX_IMPORT_ROWS = 500;
+const dayCount = (start, end) => (start && end ? Math.max(1, Math.round((new Date(end) - new Date(start)) / 86_400_000) + 1) : undefined);
+const blank = (value) => value === undefined || value === null || String(value).trim() === "";
 
 // ** status / payment fields that are only changed by the workflow, never by the client payload
 const PROTECTED_BATCH_FIELDS = [
@@ -100,6 +108,18 @@ class BatchService {
     return (await this.schemeRepository.findBySchemeName(schemeName))?.schemeType;
   }
 
+  // ** what the ABN of a new batch will look like: state code + TP code + course code + running number.
+  // ** the number is only a preview; it is fixed when the batch is created
+  async previewAbn(trainingPartnerId, { centerId, courseCode } = {}) {
+    const tp = await this.trainingPartnerRepository.get(trainingPartnerId);
+    if (!tp) throw AppError.notFound("training partner not found");
+    const center = centerId ? await this.centerRepository.get(centerId) : null;
+    if (centerId && (!center || !isSameId(center.trainingOrganizationId, tp._id))) throw new AppError("center does not belong to this training partner");
+    const sequence = await Sequence.findById("s1").lean();
+    const prefix = `${center ? getStateCode(center.state) ?? "" : ""}${tp.tpCode ?? ""}${courseCode ?? ""}`;
+    return { prefix, nextNumber: (sequence?.seq ?? 0) + 1, example: `${prefix}${(sequence?.seq ?? 0) + 1}` };
+  }
+
   async createBatch(data, trainingPartnerId) {
     const trainingPartner = await this.trainingPartnerRepository.get(trainingPartnerId);
     if (!trainingPartner) {
@@ -131,27 +151,133 @@ class BatchService {
     return this.batchRepository.create(payload);
   }
 
+  // ** a candidate of this batch: the sheet / form values, with course, centre and training period from the batch when left empty
+  candidatePayload(batch, values) {
+    const payload = omit(values, PROTECTED_STUDENT_FIELDS);
+    for (const [key, value] of Object.entries(payload)) {
+      if (typeof value === "string") payload[key] = value.trim();
+    }
+    const defaults = {
+      sector_name: batch.sectorName,
+      course: batch.courseName,
+      courseCode: batch.courseCode,
+      traininstartdate: batch.startDate,
+      trainingenddate: batch.endDate,
+      trainingHours: batch.courseDuration,
+      totalhours: batch.courseDuration,
+      totaldays: dayCount(batch.startDate, batch.endDate),
+    };
+    for (const [key, value] of Object.entries(defaults)) {
+      if (blank(payload[key]) && !blank(value)) payload[key] = value;
+    }
+    payload.cenid = batch.CenterCode;
+    payload.enrolledBatch = batch._id;
+    payload.trainingPartner = batch.trainingOrganizationId;
+    return payload;
+  }
+
   async addStudent(batchId, data, user) {
     const batch = await this.getOwnedBatch(batchId, user);
     if (batch.batchActivePermission) {
-      throw new AppError("batch is already submitted, students cannot be added");
+      throw new AppError("batch is already confirmed, candidates cannot be added");
     }
     if (!data.MPR_Id) {
       throw new AppError("MPR Id is required");
     }
-    const studentWithSameMprId = await this.studentRepository.getStudentWithMprId(data.MPR_Id);
+    const studentWithSameMprId = await this.studentRepository.getStudentWithMprId(String(data.MPR_Id).trim());
     if (studentWithSameMprId) {
       throw AppError.conflict("Student with same MPR ID already exists");
     }
 
-    const payload = omit(data, PROTECTED_STUDENT_FIELDS);
-    payload.enrolledBatch = batch._id;
-    payload.trainingPartner = batch.trainingOrganizationId;
-
-    const student = await this.studentRepository.create(payload);
+    const student = await this.studentRepository.create(this.candidatePayload(batch, data));
     batch.students.push(student._id);
     await batch.save();
     return student;
+  }
+
+  // ** candidates from the client's sheet (CSV or Excel). Every row is checked first; one bad row imports nothing
+  async importStudents(batchId, file, user) {
+    const batch = await this.getOwnedBatch(batchId, user);
+    if (batch.batchActivePermission) {
+      throw new AppError("batch is already confirmed, candidates cannot be added");
+    }
+    if (!file?.buffer?.length) throw new AppError("choose the candidate sheet (.csv or .xlsx)");
+
+    const { rows, missing } = await readCandidateSheet(file.buffer, file.originalname);
+    if (missing.length) throw new AppError(`the sheet is missing these columns: ${missing.join(", ")}. Use the candidate template.`);
+    if (!rows.length) throw new AppError("the sheet has no candidate rows");
+    if (rows.length > MAX_IMPORT_ROWS) throw new AppError(`at most ${MAX_IMPORT_ROWS} candidates per upload`);
+
+    const headerOf = Object.fromEntries(CANDIDATE_COLUMNS.map((column) => [column.field, column.header]));
+    const mprIds = rows.map(({ values }) => String(values.MPR_Id ?? "").trim()).filter(Boolean);
+    const taken = new Set((await Student.find({ MPR_Id: { $in: mprIds } }).select("MPR_Id").lean()).map((student) => student.MPR_Id));
+    const seen = new Map();
+    const problems = [];
+    const docs = [];
+
+    for (const { row, values } of rows) {
+      const errors = [];
+      const flagged = new Set(); // ** fields already reported, so the model does not report them a second time
+      const raw = { ...values };
+      for (const column of CANDIDATE_COLUMNS) {
+        const value = raw[column.field];
+        if (blank(value)) {
+          delete raw[column.field];
+          continue;
+        }
+        if (column.type === "date") {
+          const date = parseSheetDate(value);
+          if (date) raw[column.field] = date;
+          else {
+            errors.push(`${column.header}: "${value}" is not a date (use DD-MM-YYYY)`);
+            flagged.add(column.field);
+            delete raw[column.field];
+          }
+        } else if (column.type === "number") {
+          const number = Number(String(value).trim());
+          if (Number.isFinite(number) && number >= 0) raw[column.field] = number;
+          else {
+            errors.push(`${column.header}: "${value}" is not a number`);
+            flagged.add(column.field);
+            delete raw[column.field];
+          }
+        } else {
+          raw[column.field] = String(value instanceof Date ? value.toISOString().slice(0, 10) : value).trim();
+        }
+      }
+      const mpr = raw.MPR_Id;
+      if (mpr && taken.has(mpr)) errors.push(`${headerOf.MPR_Id}: ${mpr} is already registered`);
+      if (mpr && seen.has(mpr)) errors.push(`${headerOf.MPR_Id}: ${mpr} is also on row ${seen.get(mpr)}`);
+      if (mpr) seen.set(mpr, row);
+      if (raw.mobile && !/^[6-9]\d{9}$/.test(raw.mobile)) errors.push(`${headerOf.mobile}: "${raw.mobile}" must be a 10 digit mobile number`);
+      if (raw.pincode && !/^\d{6}$/.test(raw.pincode)) errors.push(`${headerOf.pincode}: "${raw.pincode}" must be 6 digits`);
+      if (raw.email && !/^\S+@\S+\.\S+$/.test(raw.email)) errors.push(`${headerOf.email}: "${raw.email}" is not an email`);
+
+      const doc = new Student(this.candidatePayload(batch, raw));
+      const invalid = doc.validateSync();
+      for (const [field, error] of Object.entries(invalid?.errors ?? {})) {
+        if (flagged.has(field)) continue;
+        errors.push(`${headerOf[field] ?? field}: ${error.kind === "required" ? "required" : error.message}`);
+      }
+      if (errors.length) problems.push({ row, mprId: mpr ?? null, errors });
+      else docs.push(doc);
+    }
+
+    if (problems.length) {
+      throw new AppError(`${problems.length} row(s) need fixing; nothing was imported`, 400, "CandidateSheetInvalid", { rows: problems });
+    }
+
+    // ** one by one so every candidate gets its registration number; undone if anything fails half way
+    const created = [];
+    try {
+      for (const doc of docs) created.push(await doc.save());
+      batch.students.push(...created.map((student) => student._id));
+      await batch.save();
+    } catch (error) {
+      await Student.deleteMany({ _id: { $in: created.map((student) => student._id) } });
+      throw error;
+    }
+    return { imported: created.length };
   }
 
   async addTrainerTobatch(batchId, data, user) {

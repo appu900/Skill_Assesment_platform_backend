@@ -7,7 +7,6 @@ import trainerRouts from "./trainer.js"
 import studentRouts from "./student.js"
 import batchRoutes from "./batch.js"
 import invoiceRoutes from "./invoice.js"
-import assesmentAgencyRoutes from "./assesmementAgency.js"
 import examRoutes from "./exam.js"
 import markRoutes from "./marks.js"
 import assesorRoutes from "./Assesor.js"
@@ -34,7 +33,6 @@ router.use("/v1/trainer",trainerRouts)
 router.use("/v1/student",studentRouts)
 router.use("/v1/batch",batchRoutes)
 router.use("/v1/invoice",invoiceRoutes)
-router.use("/v1/aa",assesmentAgencyRoutes)
 router.use("/v1/exam",examRoutes)
 router.use("/v1/marks",markRoutes)
 router.use("/v1/assessor",assesorRoutes)

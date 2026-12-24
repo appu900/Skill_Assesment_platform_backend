@@ -1,6 +1,5 @@
 import StudentRepository from "../repository/student-repository.js";
 import BatchRepository from "../repository/Batch-repository.js";
-import ExamRepository from "../repository/Exam-repository.js";
 import AppError from "../utils/AppError.js";
 import ROLES from "../utils/roles.js";
 import { omit } from "../utils/fieldFilter.js";
@@ -25,7 +24,6 @@ class StudentService {
   constructor() {
     this.studentRepository = new StudentRepository();
     this.batchRepository = new BatchRepository();
-    this.examRepository = new ExamRepository();
   }
 
   async getStudentOrFail(id) {
@@ -60,13 +58,9 @@ class StudentService {
     return this.studentRepository.updateProfilePic(id, imageUrl);
   }
 
-  // ** absent is marked by the assesment agency of the student's exam (or an admin)
-  async updateStudentAsAbsent(studentId, user) {
+  // ** absent is marked by the admin, who conducts the assessment
+  async updateStudentAsAbsent(studentId) {
     const student = await this.getStudentOrFail(studentId);
-    if (user.role === ROLES.ASSESMENT_AGENCY) {
-      const exam = await this.examRepository.model.findOne({ batchId: student.enrolledBatch });
-      assertOwnerOrAdmin(exam?.assesmentAgencyId, user, "This student is not part of your exam");
-    }
     student.absent = true;
     await student.save();
     return true;

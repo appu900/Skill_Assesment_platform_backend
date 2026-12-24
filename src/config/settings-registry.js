@@ -21,7 +21,7 @@ const SETTINGS = {
       minCandidates: 1,
       maxCandidates: 0, // 0 means no limit
       requireCandidatePhoto: true,
-      requireTrainer: true,
+      requireTrainer: false, // ** trainers are not part of AMASY (client, 2026-12-11)
     },
     fields: {
       minCandidates: { type: "integer", min: 1 },

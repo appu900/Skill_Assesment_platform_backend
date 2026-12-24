@@ -11,7 +11,7 @@ import {
   filterCenterBySchemeAndState,
   getAllApprovedCentersByScheme,
 } from "../../controller/CenterController.js";
-import {
+import { getTrainingPartners,
   approveGovernmentSchemeBatches,
   rejectGovernmentSchemeBatches,
   createSNA,
@@ -33,6 +33,7 @@ router.get("/batch/query", allow(ADMIN), getAllGovernmentBatchesStateAndScehmeWi
 router.put("/batch/approve/:id", allow(ADMIN), approveGovernmentSchemeBatches);
 router.put("/batch/reject/:id", allow(ADMIN), rejectGovernmentSchemeBatches);
 router.get("/centers/query", allow(SNA, ADMIN), filterCenterBySchemeAndState);
+router.get("/training-partners", allow(SNA, ADMIN), getTrainingPartners);
 router.put("/center/approve/:id", allow(SNA, ADMIN), approveCenter);
 router.put("/center/reject/:id", allow(SNA, ADMIN), rejectCenter);
 router.get("/batches/all/query", allow(SNA, ADMIN), getAllBatchesBySchemeName);

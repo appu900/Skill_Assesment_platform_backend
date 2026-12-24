@@ -53,7 +53,7 @@ const approveResult = asyncHandler(async (req, res) =>
   send(res, await examService.approveResult(req.params.id, req.user), "result approved, certificates are being generated", StatusCodes.ACCEPTED)
 );
 const rejectResult = asyncHandler(async (req, res) =>
-  send(res, await examService.rejectResult(req.params.id, req.body.reason, req.user), "result sent back to the assessment agency")
+  send(res, await examService.rejectResult(req.params.id, req.body.reason, req.user), "result sent back to CUTM for correction")
 );
 
 export {

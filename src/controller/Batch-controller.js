@@ -6,12 +6,20 @@ import asyncHandler from "../utils/asyncHandler.js";
 import runUpload from "../utils/runUpload.js";
 import AppError from "../utils/AppError.js";
 import { getPagination } from "../utils/pagination.js";
+import multer from "multer";
+
+// ** the client's candidate sheet, kept in memory (never stored)
+const candidateSheetUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => (/\.(csv|xlsx)$/i.test(file.originalname) ? cb(null, true) : cb(new Error("upload the candidate sheet as .csv or .xlsx"), false)),
+}).single("file");
 
 const batchService = new BatchService();
 const certificateService = new CertificateService();
 
 const uploadFiles = upload.fields([
-  { name: "preInvoice", maxCount: 1 },
+  { name: "paymentProof", maxCount: 1 },
   { name: "postInvoice", maxCount: 1 },
 ]);
 
@@ -31,6 +39,18 @@ const addStudentToBatch = asyncHandler(async (req, res) => {
     data: student,
     message: "added new student to batch",
   });
+});
+
+// ** GET /batch/abn-preview?centerId=&courseCode=: the ABN a new batch of this centre and course will get
+const previewAbn = asyncHandler(async (req, res) => {
+  const data = await batchService.previewAbn(req.user.id, { centerId: req.query.centerId, courseCode: req.query.courseCode ? String(req.query.courseCode) : undefined });
+  return res.status(StatusCodes.OK).json({ success: true, data, message: "ABN preview" });
+});
+
+const importStudentsToBatch = asyncHandler(async (req, res) => {
+  await runUpload(candidateSheetUpload, req, res);
+  const result = await batchService.importStudents(req.params.id, req.file, req.user);
+  return res.status(StatusCodes.CREATED).json({ success: true, data: result, message: `${result.imported} candidate(s) imported` });
 });
 
 const addToTrainerToBatch = asyncHandler(async (req, res) => {
@@ -111,18 +131,18 @@ const addBatchPaymentAmount = asyncHandler(async (req, res) => {
 
 const uploadBatchPaymentDetails = asyncHandler(async (req, res) => {
   await runUpload(uploadFiles, req, res);
-  const preInvoiceUrl = req.files?.preInvoice?.[0]?.location;
-  const postInvoiceUrl = req.files?.postInvoice?.[0]?.location;
-  if (!preInvoiceUrl || !postInvoiceUrl) {
-    throw new AppError("preInvoice and postInvoice files are required");
+  // ** one payment proof (client, 2026-12-24: no pre- / post-payment invoices); older clients may still send it as postInvoice
+  const proofUrl = req.files?.paymentProof?.[0]?.location ?? req.files?.postInvoice?.[0]?.location;
+  if (!proofUrl) {
+    throw new AppError("payment proof file is required");
   }
   if (!req.body.transactionId) {
     throw new AppError("transactionId is required");
   }
   const response = await batchService.updateClientPaymentDetails(
     req.params.id,
-    preInvoiceUrl,
-    postInvoiceUrl,
+    null,
+    proofUrl,
     req.body.transactionId,
     req.body.paymentPublishedBy,
     req.user
@@ -215,6 +235,8 @@ const getAllBatchesBySchemeName = asyncHandler(async (req, res) => {
 export {
   createBatch,
   addStudentToBatch,
+  importStudentsToBatch,
+  previewAbn,
   addToTrainerToBatch,
   getBatchDetails,
   getIndividualTrainingPartnerBatchDetails,

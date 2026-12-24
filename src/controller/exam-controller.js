@@ -13,14 +13,9 @@ const fileUploader = upload.fields([
   { name: "attendanceSheet", maxCount: 1 },
   { name: "resultSheet", maxCount: 1 },
 ]);
-const multiplePhotoUploader = upload.array("photos", 10);
 
 const assignAnExam = asyncHandler(async (req, res) => {
-  const exam = await examService.createExam(
-    req.body.courseName,
-    req.body.batchId,
-    req.body.assesmentAgencyId
-  );
+  const exam = await examService.createExam(req.body.courseName, req.body.batchId);
   return res.status(StatusCodes.CREATED).json({
     success: true,
     data: exam,
@@ -37,14 +32,16 @@ const getALlExams = asyncHandler(async (req, res) => {
   });
 });
 
-const getALLExamsBelongsToAnAssesmentAgency = asyncHandler(async (req, res) => {
-  const exams = await examService.getExamsByAgencyId(req.params.id);
-  return res.status(StatusCodes.OK).json({
-    data: exams,
-    success: true,
-    message: "data fetched sucessfully",
+// ** printable sheets of an assessment (after the assessor is assigned)
+const examSheetPdf = (kind) =>
+  asyncHandler(async (req, res) => {
+    const { exam, pdf } = await examService.sheetPdf(req.params.id, kind);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${exam.batchABN}-${kind}-sheet.pdf"`);
+    res.send(pdf);
   });
-});
+const attendanceSheetPdf = examSheetPdf("attendance");
+const resultSheetPdf = examSheetPdf("result");
 
 const assignAssesorToExam = asyncHandler(async (req, res) => {
   const response = await examService.assignAssesor(req.params.id, req.body.assessorId, req.user);
@@ -88,31 +85,11 @@ const changeExamCompleteStatus = asyncHandler(async (req, res) => {
   });
 });
 
-const uploadPhotos = asyncHandler(async (req, res) => {
-  await runUpload(multiplePhotoUploader, req, res);
-  const imagePayload = (req.files || []).map((item) => item.location);
-  const response = await examService.uploadMultiplePhotos(req.params.id, imagePayload, req.user);
-  return res.status(StatusCodes.OK).json({
-    success: true,
-    message: "photos uploaded",
-    data: response,
-  });
-});
-
 const addAssesmentDate = asyncHandler(async (req, res) => {
   const response = await examService.updateAssesmentDate(req.params.id, req.body.date, req.user);
   return res.status(StatusCodes.OK).json({
     success: true,
     message: "date updated",
-    data: response,
-  });
-});
-
-const updateExamPaymentStatus = asyncHandler(async (req, res) => {
-  const response = await examService.updatePaymentStatus(req.params.id);
-  return res.status(StatusCodes.OK).json({
-    success: true,
-    message: "payment status updated",
     data: response,
   });
 });
@@ -149,15 +126,14 @@ const getCertificatePublishStatus = asyncHandler(async (req, res) => {
 });
 
 export {
+  attendanceSheetPdf,
+  resultSheetPdf,
   assignAnExam,
   getALlExams,
-  getALLExamsBelongsToAnAssesmentAgency,
   assignAssesorToExam,
   fetchAExamDetails,
   getAttendanceSheetForExam,
   changeExamCompleteStatus,
-  uploadPhotos,
-  updateExamPaymentStatus,
   addAssesmentDate,
   updateStudentAttendanceNumber,
   publishCertificate,

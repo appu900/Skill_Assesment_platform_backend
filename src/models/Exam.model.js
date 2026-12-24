@@ -129,7 +129,7 @@ const examSchema = new mongoose.Schema(
     resultSheet: {
       type: String,
     },
-    // ** set when the approving body (admin, or LC/RC for corporate) sends the result back to the agency
+    // ** set when the approving body (admin, or LC/RC for corporate) sends the result back to CUTM for correction
     resultRejectionReason: {
       type: String,
       default: null,

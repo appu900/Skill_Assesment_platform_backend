@@ -4,6 +4,8 @@ import {
   activeBatch,
   addBatchPaymentAmount,
   addStudentToBatch,
+  importStudentsToBatch,
+  previewAbn,
   addToTrainerToBatch,
   bulkTrainersInsertInBatch,
   createBatch,
@@ -23,7 +25,9 @@ const { ADMIN, TRAINING_PARTNER } = ROLES;
 
 // ** training partner (own batches)
 router.post("/create", allow(TRAINING_PARTNER), createBatch);
+router.get("/abn-preview", allow(TRAINING_PARTNER), previewAbn);
 router.post("/addstudent/:id", allow(TRAINING_PARTNER), addStudentToBatch);
+router.post("/importstudents/:id", allow(TRAINING_PARTNER), importStudentsToBatch);
 router.post("/addtrainer/:id", allow(TRAINING_PARTNER), addToTrainerToBatch);
 router.post("/bulkaddTrainer/:id", allow(TRAINING_PARTNER, ADMIN), bulkTrainersInsertInBatch);
 router.put("/active/:id", allow(TRAINING_PARTNER), activeBatch);

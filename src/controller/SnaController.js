@@ -52,4 +52,9 @@ const getAllSnaDetails = asyncHandler(async (req, res) => {
   });
 });
 
-export { createSNA, snaLogin, approveGovernmentSchemeBatches, rejectGovernmentSchemeBatches, getAllSnaDetails };
+const getTrainingPartners = asyncHandler(async (req, res) => {
+  const data = await snaService.trainingPartners(req.user, req.query);
+  return res.status(StatusCodes.OK).json({ success: true, data, message: "training partners fetched" });
+});
+
+export { getTrainingPartners, createSNA, snaLogin, approveGovernmentSchemeBatches, rejectGovernmentSchemeBatches, getAllSnaDetails };

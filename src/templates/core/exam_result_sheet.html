@@ -1,0 +1,38 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  body { font-family: Arial, sans-serif; color: #1a1a1a; font-size: 9pt; margin: 0; }
+  .org { font-size: 13pt; font-weight: bold; }
+  h1 { font-size: 15pt; margin: 4px 0 10px; }
+  .info { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px 24px; margin-bottom: 12px; }
+  .info span { color: #666; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #888; padding: 6px 5px; text-align: left; }
+  th { background: #f0f0f0; }
+  td.num, th.num { text-align: center; width: 8%; }
+  .foot { margin-top: 30px; display: flex; justify-content: space-between; }
+  .foot div { border-top: 1px solid #333; padding-top: 4px; width: 30%; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="org">CUTM Awarding Body</div>
+  <h1>Assessment Result Sheet</h1>
+  <div class="info">
+    <div><span>Batch (ABN):</span> <b>{{abn}}</b></div>
+    <div><span>Course:</span> {{course}}</div>
+    <div><span>Assessment date:</span> <b>{{assessmentDate}}</b></div>
+    <div><span>Training partner:</span> {{trainingPartner}} ({{tpCode}})</div>
+    <div><span>Centre:</span> {{centre}}, {{state}}</div>
+    <div><span>Assessor:</span> {{assessor}}</div>
+  </div>
+  <table>
+    <thead><tr><th>#</th><th>Reg. No.</th><th>MPR ID</th><th>Candidate name</th><th class="num">Theory</th><th class="num">Practical</th><th class="num">Viva</th><th class="num">Total</th><th class="num">Grade</th><th class="num">Result</th></tr></thead>
+    <tbody>
+      {{#rows}}<tr><td>{{index}}</td><td>{{regNo}}</td><td>{{mprId}}</td><td>{{name}}</td><td class="num">{{theory}}</td><td class="num">{{practical}}</td><td class="num">{{viva}}</td><td class="num">{{total}}</td><td class="num">{{grade}}</td><td class="num">{{result}}</td></tr>{{/rows}}
+    </tbody>
+  </table>
+  <div class="foot"><div>Assessor signature</div><div>Centre head seal &amp; signature</div><div>CUTM Awarding Body</div></div>
+</body>
+</html>

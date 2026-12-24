@@ -8,8 +8,15 @@ import { audit } from "../../utils/audit.js";
 import { nextNumber, pad } from "../../utils/toa/sequence.js";
 import { readSheet, workbookBuffer } from "../../utils/toa/excel.js";
 
-const BATCH_FIELDS = ["externalBatchId", "scheme", "schemeType", "jobRole", "qpCode", "nsqfLevel", "sector", "centreName", "centreAddress", "district", "state", "startDate", "endDate", "assessmentDate", "passPercent"];
-const CANDIDATE_FIELDS = ["candidateId", "name", "fatherName", "gender", "dob", "mobile", "category"];
+const BATCH_FIELDS = ["externalBatchId", "scheme", "schemeType", "jobRole", "courseName", "courseCode", "qpCode", "nsqfLevel", "sector", "centreName", "centreAddress", "district", "state", "startDate", "endDate", "assessmentDate", "passPercent"];
+const CANDIDATE_FIELDS = ["candidateId", "name", "fatherName", "motherName", "gender", "dob", "mobile", "email", "category", "religion", "nationality", "qualification", "uid", "address", "city", "district", "state", "pincode"];
+// ** candidate template columns: header -> field (same details as the online candidate form)
+const CANDIDATE_COLUMNS = [
+  ["Candidate ID", "candidateId", 16], ["Name", "name", 26], ["Father's name", "fatherName", 24], ["Mother's name", "motherName", 24],
+  ["Gender (Male/Female/Other)", "gender", 16], ["Date of birth (YYYY-MM-DD)", "dob", 18], ["Mobile", "mobile", 14], ["Email", "email", 24],
+  ["Category", "category", 12], ["Religion", "religion", 12], ["Nationality", "nationality", 12], ["Qualification", "qualification", 18],
+  ["Aadhaar / Passport no", "uid", 18], ["Address", "address", 30], ["City", "city", 14], ["District", "district", 14], ["State", "state", 14], ["Pincode", "pincode", 10],
+];
 const DATE_FIELDS = ["startDate", "endDate", "assessmentDate", "dob"];
 const SCHEME_TYPES = ["Corporate", "State Government", "Central Government"];
 
@@ -159,6 +166,8 @@ class OfflineBatchService {
   checkCandidate(fields) {
     if (fields.gender && !["Male", "Female", "Other"].includes(fields.gender)) throw new AppError("gender must be Male, Female or Other");
     if (fields.mobile && !/^[6-9]\d{9}$/.test(String(fields.mobile))) throw new AppError(`mobile ${fields.mobile} is not a 10 digit Indian number`);
+    if (fields.pincode && !/^\d{6}$/.test(String(fields.pincode))) throw new AppError(`pincode ${fields.pincode} must be 6 digits`);
+    if (fields.email && !/^\S+@\S+\.\S+$/.test(String(fields.email))) throw new AppError(`email ${fields.email} is not valid`);
   }
 
   async addCandidate(batchId, data, context) {
@@ -202,15 +211,7 @@ class OfflineBatchService {
   candidateTemplate() {
     return workbookBuffer(
       "Candidates",
-      [
-        { header: "Candidate ID", key: "candidateId", width: 18 },
-        { header: "Name", key: "name", width: 28 },
-        { header: "Father's name", key: "fatherName", width: 28 },
-        { header: "Gender (Male/Female/Other)", key: "gender", width: 16 },
-        { header: "Date of birth (YYYY-MM-DD)", key: "dob", width: 18 },
-        { header: "Mobile", key: "mobile", width: 14 },
-        { header: "Category", key: "category", width: 12 },
-      ],
+      CANDIDATE_COLUMNS.map(([header, key, width]) => ({ header, key, width })),
       [],
       { title: "Candidates – one row per candidate (Name is required)" }
     );
@@ -236,15 +237,14 @@ class OfflineBatchService {
       if (!name && !Object.values(row).some((value) => String(value ?? "").trim())) return;
       if (!name) return errors.push(`row ${line}: name is missing`);
       const dobRaw = row["Date of birth (YYYY-MM-DD)"];
-      const entry = {
-        candidateId: String(row["Candidate ID"] ?? "").trim() || undefined,
-        name,
-        fatherName: String(row["Father's name"] ?? "").trim() || undefined,
-        gender: String(row["Gender (Male/Female/Other)"] ?? "").trim() || undefined,
-        dob: dobRaw ? new Date(dobRaw) : undefined,
-        mobile: String(row.Mobile ?? "").trim() || undefined,
-        category: String(row.Category ?? "").trim() || undefined,
-      };
+      const entry = {};
+      for (const [header, key] of CANDIDATE_COLUMNS) {
+        if (key === "dob") continue;
+        const value = row[header] instanceof Date ? row[header].toISOString().slice(0, 10) : String(row[header] ?? "").trim();
+        if (value) entry[key] = value;
+      }
+      entry.name = name;
+      if (dobRaw) entry.dob = new Date(dobRaw);
       if (entry.dob && Number.isNaN(entry.dob.getTime())) return errors.push(`row ${line}: date of birth is not a date`);
       try {
         this.checkCandidate(entry);
@@ -340,6 +340,28 @@ class OfflineBatchService {
     if (errors.length) throw new AppError(`the file has errors, nothing was saved: ${errors.slice(0, 15).join("; ")}`);
     if (!entries.length) throw new AppError("no result rows found; use the downloaded template");
     return this.saveResults(batch._id, entries, context);
+  }
+
+  // ** CUTM's invoice to the offline partner: candidates x rate + GST; the number is given once and kept
+  async issueInvoice(batchId, data, context) {
+    const batch = await this.get(batchId);
+    const rate = Number(data?.ratePerCandidate);
+    const gst = Number(data?.gstPercent ?? 18);
+    if (!Number.isFinite(rate) || rate <= 0) throw new AppError("rate per candidate must be more than 0");
+    if (!Number.isFinite(gst) || gst < 0 || gst > 100) throw new AppError("GST must be between 0 and 100 percent");
+    const candidates = await OfflineCandidate.countDocuments({ batch: batch._id });
+    if (!candidates) throw new AppError("add the candidates before generating the invoice");
+    const year = new Date().getFullYear();
+    batch.invoice = {
+      number: batch.invoice?.number || `OFF-INV-${year}-${pad(await nextNumber(`offline_invoice_${year}`), 5)}`,
+      ratePerCandidate: rate,
+      gstPercent: gst,
+      candidates,
+      issuedAt: new Date(),
+    };
+    await batch.save();
+    await log(context, "offline_invoice_issued", "OfflineBatch", batch._id, { after: batch.invoice });
+    return batch;
   }
 }
 
