@@ -1,6 +1,7 @@
 const ROLES = {
   ADMIN: "Admin",
   TRAINING_PARTNER: "TrainingPartner",
+  // ** retired: CUTM conducts every assessment. Kept to recognise old accounts; no route accepts it
   ASSESMENT_AGENCY: "AssesmentAgency",
   SNA: "SNA",
   // ** LC/RC: approves corporate centres, batches and results (what the admin does for government ones)
@@ -14,7 +15,7 @@ const ROLES = {
 };
 
 // ** roles of the skill certification portal; "any logged in user" means one of these, never a ToA account
-export const CORE_ROLES = [ROLES.ADMIN, ROLES.TRAINING_PARTNER, ROLES.ASSESMENT_AGENCY, ROLES.SNA, ROLES.LCRC];
+export const CORE_ROLES = [ROLES.ADMIN, ROLES.TRAINING_PARTNER, ROLES.SNA, ROLES.LCRC];
 
 // ** error code of every refusal of a training partner whose application is not approved
 export const TP_NOT_APPROVED = "ApplicationNotApproved";

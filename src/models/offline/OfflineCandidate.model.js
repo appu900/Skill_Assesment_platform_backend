@@ -12,6 +12,18 @@ const offlineCandidateSchema = new mongoose.Schema(
     dob: { type: Date },
     mobile: { type: String, trim: true },
     category: { type: String, trim: true },
+    // ** the same candidate details as the online flow (client, 2026-12-24)
+    motherName: { type: String, trim: true },
+    email: { type: String, trim: true, lowercase: true },
+    religion: { type: String, trim: true },
+    nationality: { type: String, trim: true },
+    qualification: { type: String, trim: true },
+    uid: { type: String, trim: true },
+    address: { type: String, trim: true },
+    city: { type: String, trim: true },
+    district: { type: String, trim: true },
+    state: { type: String, trim: true },
+    pincode: { type: String, trim: true },
     attendance: { type: String, enum: ["present", "absent", null], default: null },
     // ** marks per batch component key, e.g. { theory: 41, practical: 38 }
     marks: { type: Map, of: Number, default: {} },

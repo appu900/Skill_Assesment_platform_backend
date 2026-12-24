@@ -8,7 +8,7 @@ import {
 
 const router = express.Router();
 
-router.post("/upload", allow(ROLES.ASSESMENT_AGENCY, ROLES.ADMIN), createMark);
+router.post("/upload", allow(ROLES.ADMIN), createMark);
 router.get("/student/:id", allow(), getIndividualStudentMarks);
 router.get("/batch/:id", allow(), getBatchMarkData);
 

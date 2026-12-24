@@ -40,7 +40,6 @@ const BATCH_STAGES = [
   "In assessment",
   "Completed",
 ];
-const EXAM_STAGES = ["Assign assessor", "Schedule date", "Assessment pending", "Results submitted", "Certified"];
 
 const toObjectId = (id) => {
   if (!mongoose.isValidObjectId(id)) {
@@ -61,7 +60,7 @@ class AnalyticsService {
   }
 
   async admin() {
-    const [batches, partners, centres, candidates, results, certificates, partnerApps, agencyApps] = await Promise.all([
+    const [batches, partners, centres, candidates, results, certificates, partnerApps] = await Promise.all([
       this.repository.batchSummary({}),
       this.repository.topTrainingPartners({}),
       this.repository.centreSchemeStatus({}),
@@ -69,7 +68,6 @@ class AnalyticsService {
       this.repository.resultSummary(),
       this.repository.certificateSummary(),
       this.repository.partnerApplications(),
-      this.repository.agencyApplications(),
     ]);
     const totals = batches.totals[0] ?? {};
     return {
@@ -80,7 +78,6 @@ class AnalyticsService {
         certificates: certificates.total[0]?.count ?? 0,
         passRate: passRate(results.results),
         trainingPartners: ensureKeys(partnerApps, ["Approved", "Pending", "Rejected"]),
-        agencies: ensureKeys(agencyApps, ["Approved", "Pending", "Rejected"]),
       },
       monthly: monthlySeries(batches.monthly, candidates.monthly, certificates.monthly),
       batchStages: ensureKeys(batches.stages, BATCH_STAGES),
@@ -204,36 +201,6 @@ class AnalyticsService {
       topPartners: partners,
       courses: batches.courses,
       gender: candidates.gender,
-      results: ensureKeys(results.results, ["Pass", "Fail"]),
-      grades: results.grades,
-      courseResults: results.courses,
-    };
-  }
-
-  async agency(agencyId) {
-    const id = toObjectId(agencyId);
-    const { Assessor } = this.repository.models;
-    const [exams, results, invoices, assessorCount] = await Promise.all([
-      this.repository.examSummary({ assesmentAgencyId: id }),
-      this.repository.resultSummary({ examMatch: { assesmentAgencyId: id } }),
-      this.repository.invoiceSummary(id),
-      this.repository.count(Assessor, { AssesmentAgency: id }),
-    ]);
-    const totals = exams.totals[0] ?? {};
-    return {
-      totals: {
-        exams: totals.exams ?? 0,
-        candidates: totals.candidates ?? 0,
-        assessed: totals.present ?? 0,
-        certificates: totals.certificates ?? 0,
-        assessors: assessorCount,
-        passRate: passRate(results.results),
-        earningsPaid: invoices.paid ?? 0,
-        earningsUnpaid: invoices.unpaid ?? 0,
-      },
-      monthly: monthlySeries(exams.monthly),
-      examStages: ensureKeys(exams.stages, EXAM_STAGES),
-      assessors: exams.assessors,
       results: ensureKeys(results.results, ["Pass", "Fail"]),
       grades: results.grades,
       courseResults: results.courses,

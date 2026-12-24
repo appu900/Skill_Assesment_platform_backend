@@ -24,9 +24,6 @@ const authenticate = (req, res, next) => {
     if (userData.role === ROLES.TRAINING_PARTNER) {
       req.trainingPartnerId = userData.id;
     }
-    if (userData.role === ROLES.ASSESMENT_AGENCY) {
-      req.assesmentAgencyName = userData.name;
-    }
     next();
   } catch (error) {
     return res.status(StatusCodes.UNAUTHORIZED).json({

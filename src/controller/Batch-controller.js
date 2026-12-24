@@ -19,7 +19,7 @@ const batchService = new BatchService();
 const certificateService = new CertificateService();
 
 const uploadFiles = upload.fields([
-  { name: "preInvoice", maxCount: 1 },
+  { name: "paymentProof", maxCount: 1 },
   { name: "postInvoice", maxCount: 1 },
 ]);
 
@@ -125,18 +125,18 @@ const addBatchPaymentAmount = asyncHandler(async (req, res) => {
 
 const uploadBatchPaymentDetails = asyncHandler(async (req, res) => {
   await runUpload(uploadFiles, req, res);
-  const preInvoiceUrl = req.files?.preInvoice?.[0]?.location;
-  const postInvoiceUrl = req.files?.postInvoice?.[0]?.location;
-  if (!preInvoiceUrl || !postInvoiceUrl) {
-    throw new AppError("preInvoice and postInvoice files are required");
+  // ** one payment proof (client, 2026-12-24: no pre- / post-payment invoices); older clients may still send it as postInvoice
+  const proofUrl = req.files?.paymentProof?.[0]?.location ?? req.files?.postInvoice?.[0]?.location;
+  if (!proofUrl) {
+    throw new AppError("payment proof file is required");
   }
   if (!req.body.transactionId) {
     throw new AppError("transactionId is required");
   }
   const response = await batchService.updateClientPaymentDetails(
     req.params.id,
-    preInvoiceUrl,
-    postInvoiceUrl,
+    null,
+    proofUrl,
     req.body.transactionId,
     req.body.paymentPublishedBy,
     req.user

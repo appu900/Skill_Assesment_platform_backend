@@ -16,6 +16,5 @@ const getAdminAnalytics = asyncHandler(async (req, res) => send(res, await analy
 const getTrainingPartnerAnalytics = asyncHandler(async (req, res) => send(res, await analyticsService.trainingPartner(req.user.id)));
 const getSnaAnalytics = asyncHandler(async (req, res) => send(res, await analyticsService.sna(req.user)));
 const getLcrcAnalytics = asyncHandler(async (req, res) => send(res, await analyticsService.lcrc()));
-const getAgencyAnalytics = asyncHandler(async (req, res) => send(res, await analyticsService.agency(req.user.id)));
 
-export { getAdminAnalytics, getTrainingPartnerAnalytics, getSnaAnalytics, getAgencyAnalytics, getLcrcAnalytics };
+export { getAdminAnalytics, getTrainingPartnerAnalytics, getSnaAnalytics, getLcrcAnalytics };

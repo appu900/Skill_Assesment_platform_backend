@@ -11,7 +11,7 @@ class MarkService {
     this.examRepository = new ExamRepository();
   }
 
-  // ** marks are uploaded by the assesment agency of the exam, identity fields come from the database
+  // ** marks are entered by the admin (CUTM conducts the assessment), identity fields come from the database
   async create(data, user) {
     const exam = await this.examRepository.get(data.examId);
     if (!exam) {

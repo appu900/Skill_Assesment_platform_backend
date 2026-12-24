@@ -1,5 +1,10 @@
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import mongoose from "mongoose";
-import AssesmentAgencyRepository from "../repository/AssesmentAgency-repository.js";
+import { fillTemplate, htmlToPdf } from "../utils/toa/render.js";
+
+const CORE_TEMPLATES = path.join(path.dirname(fileURLToPath(import.meta.url)), "../templates/core");
 import OfflineAssessor from "../models/offline/OfflineAssessor.model.js";
 import AssessorRepository from "../repository/Assessor-Repository.js";
 import BatchRepository from "../repository/Batch-repository.js";
@@ -17,7 +22,6 @@ class ExamService {
   constructor() {
     this.examRepository = new ExamRepository();
     this.batchRepository = new BatchRepository();
-    this.assesmentAgencyRepository = new AssesmentAgencyRepository();
     this.assessorRepository = new AssessorRepository();
     this.markRepository = new MarkRepository();
   }
@@ -30,15 +34,15 @@ class ExamService {
     return exam;
   }
 
-  // ** exam assigned to the logged in assesment agency (admin can access every exam)
+  // ** the exam, for the admin who conducts it
   async getOwnedExam(examId, user) {
     const exam = await this.getExamOrFail(examId);
     assertOwnerOrAdmin(exam.assesmentAgencyId, user, "This exam is not assigned to you");
     return exam;
   }
 
-  // ** admin opens the assessment of a paid batch; without an agency CUTM conducts it itself
-  async createExam(courseName, batchId, assesmentAgencyId) {
+  // ** admin opens the assessment of a paid batch; CUTM always conducts it itself
+  async createExam(courseName, batchId) {
     const batch = await this.batchRepository.get(batchId);
     if (!batch) {
       throw AppError.notFound("batch not found");
@@ -48,17 +52,6 @@ class ExamService {
     }
     if (!batch.batchActivePermission || !batch.paymentStatus) {
       throw new AppError("batch must be submitted and paid before an exam is assigned");
-    }
-
-    let assesmentAgency = null;
-    if (assesmentAgencyId) {
-      assesmentAgency = await this.assesmentAgencyRepository.get(assesmentAgencyId);
-      if (!assesmentAgency) {
-        throw AppError.notFound("assesment agency not found");
-      }
-      if (assesmentAgency.applicationStatus !== "Approved") {
-        throw new AppError("assesment agency is not approved");
-      }
     }
 
     const payload = {
@@ -71,8 +64,8 @@ class ExamService {
       CenterCode: batch.CenterCode,
       tpcode: batch.tpcode,
       batchId: batch._id,
-      assesmentAgencyId: assesmentAgency?._id ?? null,
-      assesmentAgency: assesmentAgency?.agencyName ?? CUTM_ASSESSING_BODY,
+      assesmentAgencyId: null,
+      assesmentAgency: CUTM_ASSESSING_BODY,
       // ** training partner always comes from the batch, never from the request
       TrainingOrganization: batch.trainingOrganization,
       TrainingPartnerId: batch.trainingOrganizationId,
@@ -92,10 +85,6 @@ class ExamService {
 
   async getALlExamDetails(pagination) {
     return this.examRepository.getAllExam(pagination);
-  }
-
-  async getExamsByAgencyId(testAgencyId) {
-    return this.examRepository.findAllExamsByTestAgencyId(testAgencyId);
   }
 
   async assignAssesor(examId, assesorId, user) {
@@ -136,6 +125,52 @@ class ExamService {
     return true;
   }
 
+  // ** printable attendance / result sheet of an assessment, once its assessor is assigned (client, 2026-12-24).
+  // ** result marks are filled in when they were entered, otherwise the columns stay blank for writing by hand
+  async sheetPdf(examId, kind) {
+    const exam = await this.getExamOrFail(examId);
+    const assessorName = exam.cutmAssessorName || (exam.AssessorId ? (await this.assessorRepository.get(exam.AssessorId))?.name : null);
+    if (!assessorName) throw new AppError("assign the assessor first");
+    const batch = await this.batchRepository.model.findById(exam.batchId).populate("students").lean();
+    const students = (batch?.students ?? []).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const marks = kind === "result" ? await this.markRepository.model.find({ examId: exam._id }).lean() : [];
+    const markOf = new Map(marks.map((mark) => [String(mark.studentId), mark]));
+    const rows = students.map((student) => {
+      const mark = markOf.get(String(student._id));
+      const absent = Boolean(student.absent);
+      return {
+        regNo: student.redg_No ?? "",
+        mprId: student.MPR_Id ?? "",
+        name: student.name,
+        fatherName: student.fathername ?? "",
+        attendance: absent ? "Absent" : exam.presentStudents !== undefined && exam.presentStudents !== null && mark ? "Present" : "",
+        theory: absent ? "AB" : mark?.totalTheorymark ?? "",
+        practical: absent ? "AB" : mark?.totalPracticalMark ?? "",
+        viva: absent ? "AB" : mark?.totalVivaMark ?? "",
+        total: absent ? "AB" : mark?.total ?? "",
+        grade: absent ? "AB" : mark?.Grade ?? "",
+        result: absent ? "Absent" : mark?.Result ?? "",
+      };
+    });
+    const day = (value) => (value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
+    const html = fillTemplate(fs.readFileSync(path.join(CORE_TEMPLATES, kind === "result" ? "exam_result_sheet.html" : "exam_attendance_sheet.html"), "utf8"), {
+      abn: exam.batchABN,
+      course: [exam.course, exam.courseCode].filter(Boolean).join(" · "),
+      sector: exam.sector ?? "",
+      scheme: exam.scheme ?? "",
+      trainingPartner: exam.TrainingOrganization,
+      tpCode: exam.tpcode ?? "",
+      centre: [exam.CenterName, exam.CenterCode].filter(Boolean).join(" · "),
+      state: exam.state ?? "",
+      training: batch?.startDate ? `${day(batch.startDate)} – ${day(batch.endDate)}` : "",
+      assessmentDate: exam.assesmentdate ?? "",
+      assessor: assessorName,
+      count: rows.length,
+      rows,
+    });
+    return { exam, pdf: await htmlToPdf(html, kind === "result" ? { landscape: true } : {}) };
+  }
+
   async getAExamDetails(examId) {
     return this.examRepository.getAExam(examId);
   }
@@ -156,21 +191,6 @@ class ExamService {
     exam.resultRejectionReason = null;
     await exam.save();
     return exam;
-  }
-
-  async uploadMultiplePhotos(examId, imagePayload, user) {
-    const exam = await this.getOwnedExam(examId, user);
-    if (!imagePayload || imagePayload.length === 0) {
-      throw new AppError("at least one photo is required");
-    }
-    exam.images = imagePayload;
-    await exam.save();
-    return exam.images;
-  }
-
-  async updatePaymentStatus(examId) {
-    await this.getExamOrFail(examId);
-    return this.examRepository.updatePaymentStatus(examId);
   }
 
   async updateAssesmentDate(examId, date, user) {
@@ -226,12 +246,12 @@ class ExamService {
   async approveResult(examId, user) {
     const exam = await this.getReviewableExam(examId, user);
     if (exam.status !== "completed") {
-      throw new AppError("the assessment agency has not uploaded the result yet");
+      throw new AppError("the result has not been uploaded yet");
     }
     return this.publishCeritificates(examId);
   }
 
-  // ** sends the result back to the assessment agency, which uploads the sheets again
+  // ** reopens the assessment: the CUTM admin corrects it and uploads the sheets again
   async rejectResult(examId, reason, user) {
     const exam = await this.getReviewableExam(examId, user);
     if (exam.certificateIssued || ["queued", "processing"].includes(exam.certificateStatus)) {

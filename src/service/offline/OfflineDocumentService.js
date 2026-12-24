@@ -18,6 +18,7 @@ import { imageDataUrl } from "../../utils/toa/storage.js";
 
 const TEMPLATE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../templates/offline");
 const MAX_BYTES = 300 * 1024;
+const TEMPLATE_DIR_CORE = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../templates/core");
 const day = (value) => (value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "");
 const verifyUrl = (code) => `${serverConfig.FRONTEND_URL}/verify/offline/${code}`;
 const log = (context, action, entity, entityId, extra = {}) => audit(context, { module: "offline", action, entity, entityId, ...extra });
@@ -149,6 +150,8 @@ class OfflineDocumentService {
       externalBatchId: batch.externalBatchId ?? "",
       scheme: batch.scheme ?? "",
       jobRole: batch.jobRole,
+      courseName: batch.courseName ?? "",
+      courseCode: batch.courseCode ?? "",
       qpCode: batch.qpCode ?? "",
       nsqfLevel: batch.nsqfLevel ?? "",
       sector: batch.sector ?? "",
@@ -317,6 +320,44 @@ class OfflineDocumentService {
       assessmentDate: snapshot.assessmentDate,
       issueDate: certificate.issueDate,
     };
+  }
+
+  // ** the invoice of an offline batch, in the same layout as the platform's batch invoices
+  async invoicePdf(batchId) {
+    const batch = await this.batches.get(batchId);
+    const invoice = batch.invoice;
+    if (!invoice?.number) throw new AppError("generate the invoice first");
+    const tp = batch.tp ?? {};
+    const money = (value) => (Math.round(value * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const subtotal = invoice.ratePerCandidate * invoice.candidates;
+    const gstAmount = (subtotal * invoice.gstPercent) / 100;
+    const html = fillTemplate(fs.readFileSync(path.join(TEMPLATE_DIR_CORE, "batch_invoice.html"), "utf8"), {
+      invoiceNumber: invoice.number,
+      invoiceDate: day(invoice.issuedAt),
+      payer: {
+        name: tp.organizationName,
+        tpCode: tp.tpCode,
+        address: [tp.registeredOfficeAddress, tp.registeredOfficeCity, tp.registeredOfficeDist, tp.registeredOfficeState, tp.registeredOfficePin].filter(Boolean).join(", "),
+        gst: tp.registeredOfficeGst,
+        email: tp.registeredOfficeEmail,
+      },
+      batch: {
+        abn: batch.batchCode,
+        course: [batch.courseName || batch.jobRole, batch.courseCode].filter(Boolean).join(" · "),
+        centre: batch.centreName,
+        scheme: batch.scheme,
+        period: batch.startDate ? `${day(batch.startDate)} – ${day(batch.endDate)}` : "",
+      },
+      lines: [{ description: `Assessment and certification fee · ${batch.courseName || batch.jobRole}`, quantity: invoice.candidates, rate: money(invoice.ratePerCandidate), amount: money(subtotal) }],
+      subtotal: money(subtotal),
+      gstPercent: invoice.gstPercent,
+      gstAmount: money(gstAmount),
+      total: money(subtotal + gstAmount),
+      statusLabel: "Issued",
+      paidNote: "",
+      cancelNote: "",
+    }).replace("Pay the total and upload the payment proof under Payments in the training partner portal.", "Please pay the total to CUTM Awarding Body.");
+    return { batch, pdf: await htmlToPdf(html) };
   }
 }
 

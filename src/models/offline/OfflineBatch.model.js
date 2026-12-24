@@ -12,6 +12,17 @@ const offlineBatchSchema = new mongoose.Schema(
     scheme: { type: String, trim: true },
     schemeType: { type: String, enum: ["Corporate", "State Government", "Central Government"] },
     jobRole: { type: String, required: true, trim: true },
+    // ** course of the batch (client, 2026-12-24)
+    courseName: { type: String, trim: true },
+    courseCode: { type: String, trim: true },
+    // ** invoice CUTM raises to the offline partner for this batch (client, 2026-12-24)
+    invoice: {
+      number: { type: String, default: null },
+      ratePerCandidate: { type: Number, default: null },
+      gstPercent: { type: Number, default: null },
+      candidates: { type: Number, default: null },
+      issuedAt: { type: Date, default: null },
+    },
     qpCode: { type: String, trim: true },
     nsqfLevel: { type: String, trim: true },
     sector: { type: String, trim: true },

@@ -3,6 +3,9 @@ import getMonthName from "../utils/getMonthName.js";
 import CrudRepository from "./crud.repository.js";
 import AppError from "../utils/AppError.js";
 import { applyPagination } from "../utils/pagination.js";
+// ** registered for populate(): exams of former assessment agencies still point at these
+import "../models/AssesmentAgency.js";
+import "../models/Assessor.js";
 
 class ExamRepository extends CrudRepository {
   constructor() {
@@ -18,10 +21,6 @@ class ExamRepository extends CrudRepository {
         },
       })
       .populate({ path: "assesmentAgencyId", select: "logo" });
-  }
-
-  async findAllExamsByTestAgencyId(testAgencyId) {
-    return Exam.find({ assesmentAgencyId: testAgencyId }).sort({ _id: -1 }).populate("batchId");
   }
 
   async getAllExam(pagination = null) {
@@ -59,24 +58,6 @@ class ExamRepository extends CrudRepository {
       },
       { new: true }
     );
-  }
-
-  async updatePaymentStatus(examId) {
-    return Exam.findByIdAndUpdate(examId, { paymentStatus: true }, { new: true });
-  }
-
-  async updateManyPaymentStatus(examIds) {
-    return Exam.updateMany({ _id: { $in: examIds } }, { paymentStatus: true });
-  }
-
-  // ** completed exams of an assesment agency in a month
-  async filterExamByMonthAndYear(assesmentAgencyId, month, year) {
-    return Exam.find({
-      assesmentAgencyId: assesmentAgencyId,
-      month: month,
-      year: year,
-      markUploadAndExamCompleteStatus: true,
-    });
   }
 
   async findExamByBatchId(batchId) {

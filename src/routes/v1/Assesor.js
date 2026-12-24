@@ -1,17 +1,11 @@
 import express from "express";
 import { allow, ROLES } from "../../middleware/auth.js";
-import uploadImage from "../../middleware/imageUpload.js";
-import {
-  createAssessor,
-  getAllAssesor,
-  uploadAssesorMarkSheet,
-} from "../../controller/Assessor-controller.js";
+import { getAllAssesor } from "../../controller/Assessor-controller.js";
 
 const router = express.Router();
-const { ADMIN, ASSESMENT_AGENCY } = ROLES;
 
-router.post("/", allow(ASSESMENT_AGENCY, ADMIN), uploadImage, createAssessor);
-router.put("/marksheet/:id", allow(ASSESMENT_AGENCY, ADMIN), uploadAssesorMarkSheet);
-router.get("/aa/:id", allow(), getAllAssesor);
+// ** assessors of a former assessment agency, only so the admin can still open its old exams;
+// ** CUTM's own assessors live under /v1/offline/admin/assessors
+router.get("/aa/:id", allow(ROLES.ADMIN), getAllAssesor);
 
 export default router;

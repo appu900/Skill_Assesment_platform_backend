@@ -1,13 +1,10 @@
 import Batch from "../models/Batch.model.js";
 import Student from "../models/Student.model.js";
 import TrainingPartner from "../models/TrainingPartner.model.js";
-import AssesmentAgency from "../models/AssesmentAgency.js";
 import Center from "../models/Center.js";
 import Mark from "../models/Marks.model.js";
 import Exam from "../models/Exam.model.js";
-import Assessor from "../models/Assessor.js";
 import Certificate from "../models/Certificate.js";
-import AssesmentAgencyInvoice from "../models/AssesmentAgencyMonthlyinvoice.js";
 import Trainer from "../models/Trainer.model.js";
 import Scheme from "../models/Scheme.js";
 
@@ -29,18 +26,6 @@ const BATCH_STAGE = {
       { case: { $not: ["$clientPaymentStatus"] }, then: "Payment due" },
     ],
     default: "Payment under review",
-  },
-};
-
-const EXAM_STAGE = {
-  $switch: {
-    branches: [
-      { case: "$certificateIssued", then: "Certified" },
-      { case: "$markUploadAndExamCompleteStatus", then: "Results submitted" },
-      { case: { $not: ["$AssessorId"] }, then: "Assign assessor" },
-      { case: { $not: ["$assesmentdate"] }, then: "Schedule date" },
-    ],
-    default: "Assessment pending",
   },
 };
 
@@ -229,10 +214,6 @@ class AnalyticsRepository {
     return this.applicationStatus(TrainingPartner);
   }
 
-  async agencyApplications() {
-    return this.applicationStatus(AssesmentAgency);
-  }
-
   // ** approval state of one scheme across the centres of a state (or of a training partner)
   async centreSchemeStatus(match, schemeName = null) {
     return Center.aggregate([
@@ -250,63 +231,12 @@ class AnalyticsRepository {
     ]);
   }
 
-  async examSummary(match) {
-    const [result] = await Exam.aggregate([
-      { $match: match },
-      {
-        $facet: {
-          totals: [
-            {
-              $group: {
-                _id: null,
-                exams: { $sum: 1 },
-                candidates: { $sum: { $ifNull: ["$totalStudents", 0] } },
-                present: { $sum: { $ifNull: ["$presentStudents", 0] } },
-                certificates: { $sum: { $ifNull: ["$certificatesIssuedCount", 0] } },
-              },
-            },
-          ],
-          stages: [{ $addFields: { stage: EXAM_STAGE } }, ...countBy("$stage")],
-          monthly: [
-            { $group: { _id: monthOf("$createdAt"), exams: { $sum: 1 }, assessed: { $sum: { $ifNull: ["$presentStudents", 0] } } } },
-            { $project: { _id: 0, month: "$_id", exams: 1, assessed: 1 } },
-          ],
-          // ** exams joined with their assessor
-          assessors: [
-            { $match: { AssessorId: { $ne: null } } },
-            { $group: { _id: "$AssessorId", exams: { $sum: 1 }, candidates: { $sum: { $ifNull: ["$presentStudents", 0] } } } },
-            { $lookup: { from: Assessor.collection.name, localField: "_id", foreignField: "_id", as: "assessor" } },
-            { $unwind: "$assessor" },
-            { $project: { _id: 0, name: "$assessor.name", exams: 1, candidates: 1 } },
-            { $sort: { exams: -1 } },
-            { $limit: 6 },
-          ],
-        },
-      },
-    ]);
-    return result;
-  }
-
-  async invoiceSummary(agencyId) {
-    const [result] = await AssesmentAgencyInvoice.aggregate([
-      { $match: { AssesmentAgencyId: agencyId } },
-      {
-        $group: {
-          _id: null,
-          paid: { $sum: { $cond: ["$paymentStatus", { $ifNull: ["$paidAmount", "$totalAmountToBePaid"] }, 0] } },
-          unpaid: { $sum: { $cond: ["$paymentStatus", 0, "$totalAmountToBePaid"] } },
-        },
-      },
-    ]);
-    return result ?? { paid: 0, unpaid: 0 };
-  }
-
   async count(Model, match = {}) {
     return Model.countDocuments(match);
   }
 
   get models() {
-    return { Center, Trainer, Assessor, Batch, Exam, Scheme };
+    return { Center, Trainer, Batch, Exam, Scheme };
   }
 }
 

@@ -38,6 +38,12 @@ class CenterService {
 
     // ** the TP picks its scheme once, at signup: every centre runs that scheme and starts unapproved
     if (!tp.scheme) throw new AppError("Your account has no scheme; contact the admin");
+    const headName = String(data.centreHeadName ?? "").trim();
+    const headMobile = String(data.centreHeadMobile ?? "").trim();
+    const headEmail = String(data.centreHeadEmail ?? "").trim();
+    if (!headName) throw new AppError("centre head name is required");
+    if (!/^[6-9]\d{9}$/.test(headMobile)) throw new AppError("centre head mobile must be a 10 digit mobile number");
+    if (headEmail && !/^\S+@\S+\.\S+$/.test(headEmail)) throw new AppError("centre head email is not valid");
     const center = await this.centerRepository.create({
       ...omit(data, ["_id", "trainingOrganizationId", "schemes", "PRN_NO"]),
       schemes: [{ schemeName: tp.scheme, approveStatus: false }],

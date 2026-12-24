@@ -1,3 +1,4 @@
+import Course from "../models/course.js";
 import TrainingPartnerRepository from "../repository/TrainingPartner-Repository.js";
 import sendEmail from "./email-service.js";
 import AppError from "../utils/AppError.js";
@@ -188,6 +189,21 @@ class TrainingPartnerService {
       throw new AppError("Sector is required");
     }
     tp.sector.addToSet(String(sectorName));
+    return tp.save();
+  }
+
+  // ** the courses the TP trains in (client, 2026-12-24): picked from the course catalogue, their sectors come along.
+  // ** a batch can only be created for one of these courses (its code goes into the ABN)
+  async setCourses(id, courseNames, user) {
+    const tp = await this.getTrainingPartnerOrFail(id);
+    assertOwnerOrAdmin(id, user);
+    if (!Array.isArray(courseNames)) throw new AppError("courses must be a list of course names");
+    const names = [...new Set(courseNames.map((name) => String(name).trim()).filter(Boolean))];
+    const found = await Course.find({ courseName: { $in: names } }).select("courseName sectorName").lean();
+    const missing = names.filter((name) => !found.some((course) => course.courseName === name));
+    if (missing.length) throw new AppError(`unknown course(s): ${missing.join(", ")}`);
+    tp.courses = names;
+    for (const course of found) if (course.sectorName) tp.sector.addToSet(course.sectorName);
     return tp.save();
   }
 

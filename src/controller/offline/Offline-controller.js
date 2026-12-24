@@ -86,6 +86,11 @@ export const resultSheetPdf = asyncHandler(async (req, res) => {
   const { batch, pdf: buffer } = await documents.resultSheet(req.params.id);
   pdf(res, buffer, `${batch.batchCode}-result-sheet.pdf`);
 });
+export const issueInvoice = asyncHandler(async (req, res) => ok(res, await batches.issueInvoice(req.params.id, req.body, ctx(req)), "invoice generated"));
+export const invoicePdf = asyncHandler(async (req, res) => {
+  const { batch, pdf: buffer } = await documents.invoicePdf(req.params.id);
+  pdf(res, buffer, `${batch.invoice.number}.pdf`);
+});
 export const publishBatch = asyncHandler(async (req, res) => ok(res, await documents.publish(req.params.id, req.user.id, ctx(req)), "results published"));
 export const allCertificatesPdf = asyncHandler(async (req, res) => {
   const { batch, pdf: buffer } = await documents.allCertificatesPdf(req.params.id);

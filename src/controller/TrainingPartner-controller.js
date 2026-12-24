@@ -114,6 +114,11 @@ class TrainingPartnerController {
     });
   });
 
+  static setCourses = asyncHandler(async (req, res) => {
+    const response = await tpService.setCourses(req.params.id, req.body.courses, req.user);
+    return res.status(StatusCodes.OK).json({ success: true, message: "courses saved", data: response });
+  });
+
   static updateCourses = asyncHandler(async (req, res) => {
     const response = await tpService.updateCourse(req.params.id, req.body.course, req.user);
     return res.status(StatusCodes.OK).json({

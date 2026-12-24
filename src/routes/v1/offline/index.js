@@ -37,6 +37,8 @@ m.get("/batches/:id/results-template.xlsx", offline.resultTemplate);
 m.post("/batches/:id/results/import", offline.importResults);
 m.get("/batches/:id/attendance-sheet.pdf", offline.attendanceSheetPdf);
 m.get("/batches/:id/result-sheet.pdf", offline.resultSheetPdf);
+m.put("/batches/:id/invoice", offline.issueInvoice);
+m.get("/batches/:id/invoice.pdf", offline.invoicePdf);
 m.put("/batches/:id/publish", offline.publishBatch);
 m.get("/batches/:id/certificates.pdf", offline.allCertificatesPdf);
 m.get("/certificates/:id/pdf", offline.certificatePdf);

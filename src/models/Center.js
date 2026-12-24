@@ -35,6 +35,11 @@ const centerSchema = new mongoose.Schema({
     },
   ],
 
+  // ** centre head (client, 2026-12-24): asked on every new centre
+  centreHeadName: { type: String, trim: true },
+  centreHeadMobile: { type: String, trim: true },
+  centreHeadEmail: { type: String, trim: true, lowercase: true },
+
   sanction_order_letter: {
     type: String,
     required: true,
